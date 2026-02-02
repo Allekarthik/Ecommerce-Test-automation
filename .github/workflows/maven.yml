@@ -1,0 +1,83 @@
+name: E-Commerce Test Automation CI
+
+# Trigger the workflow on push or pull request to main branch
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  
+  # Allows you to run this workflow manually from the Actions tab
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    
+    steps:
+    # Step 1: Checkout the code
+    - name: Checkout code
+      uses: actions/checkout@v3
+    
+    # Step 2: Set up Java 21
+    - name: Set up JDK 21
+      uses: actions/setup-java@v3
+      with:
+        java-version: '21'
+        distribution: 'temurin'
+        cache: maven
+    
+    # Step 3: Cache Maven dependencies
+    - name: Cache Maven packages
+      uses: actions/cache@v3
+      with:
+        path: ~/.m2
+        key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
+        restore-keys: ${{ runner.os }}-m2
+    
+    # Step 4: Install Chrome (for Selenium tests)
+    - name: Install Chrome
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y google-chrome-stable
+    
+    # Step 5: Build the project
+    - name: Build with Maven
+      run: mvn clean compile
+    
+    # Step 6: Run tests
+    - name: Run tests
+      run: mvn test
+    
+    # Step 7: Upload TestNG reports (even if tests fail)
+    - name: Upload Test Reports
+      if: always()
+      uses: actions/upload-artifact@v3
+      with:
+        name: test-reports
+        path: |
+          test-output/
+          target/surefire-reports/
+    
+    # Step 8: Publish Test Results
+    - name: Publish Test Results
+      if: always()
+      uses: dorny/test-reporter@v1
+      with:
+        name: TestNG Results
+        path: target/surefire-reports/TEST-*.xml
+        reporter: java-junit
+        fail-on-error: false
+    
+    # Step 9: Comment test results on PR (optional)
+    - name: Test Report Summary
+      if: always()
+      run: |
+        echo "## Test Execution Summary" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        if [ -f target/surefire-reports/testng-results.xml ]; then
+          echo "✅ Tests completed" >> $GITHUB_STEP_SUMMARY
+          echo "View detailed reports in artifacts" >> $GITHUB_STEP_SUMMARY
+        else
+          echo "❌ Test execution failed" >> $GITHUB_STEP_SUMMARY
+        fi
